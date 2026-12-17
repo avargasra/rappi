@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import urllib.request
 import pandas as pd
 import plotly.express as px
@@ -42,9 +43,10 @@ except Exception as e:
 
 st.title("Dashboard de Disponibilidad de Tiendas — Rappi")
 st.caption(
-    "Métrica: synthetic_monitoring_visible_stores | Serie histórica y"
-    " asistente semántico"
+    "Métrica: synthetic_monitoring_visible_stores | Serie histórica, ranking"
+    " diario y asistente semántico"
 )
+
 
 col_f1, col_f2, col_f3 = st.columns(3)
 dias_disp = sorted(df_hora["dia"].unique()) if "dia" in df_hora.columns else []
@@ -52,16 +54,23 @@ with col_f1:
   dia_sel = st.multiselect(
       "Filtrar por día", options=dias_disp, default=dias_disp
   )
-horas_disp = sorted(df_hora["hora"].unique()) if "hora" in df_hora.columns else []
+horas_disp = (
+    sorted([int(h) for h in df_hora["hora"].unique()])
+    if "hora" in df_hora.columns
+    else []
+)
+min_h, max_h = (min(horas_disp), max(horas_disp)) if horas_disp else (0, 23)
 with col_f2:
-  hora_range = st.slider(
-      "Rango de horas",
-      min_value=int(min(horas_disp)) if horas_disp else 0,
-      max_value=int(max(horas_disp)) if horas_disp else 23,
-      value=(
-          (int(min(horas_disp)), int(max(horas_disp))) if horas_disp else (0, 23)
-      ),
-  )
+  if min_h < max_h:
+    hora_range = st.slider(
+        "Rango de horas",
+        min_value=min_h,
+        max_value=max_h,
+        value=(min_h, max_h),
+    )
+  else:
+    hora_range = (min_h, max_h)
+    st.info(f"Única hora disponible: {min_h}:00")
 with col_f3:
   solo_alertas = st.checkbox("Solo alertas / desvíos negativos (z_hora < -1.5)")
 
@@ -101,25 +110,33 @@ with g1:
   if not df_filt.empty and {"dia", "hora", "prom_tiendas"}.issubset(
       df_filt.columns
   ):
-    df_plot = df_filt.copy()
-    df_plot["fecha_hora"] = pd.to_datetime(
-        df_plot["dia"].astype(str)
-        + " "
-        + df_plot["hora"].astype(str).str.zfill(2)
-        + ":00:00"
-    )
-    df_plot = df_plot.sort_values("fecha_hora")
-    fig_line = px.line(
-        df_plot,
-        x="fecha_hora",
-        y="prom_tiendas",
-        title="Tiendas visibles promedio por día y hora",
-        labels={
-            "fecha_hora": "Fecha y hora",
-            "prom_tiendas": "Promedio tiendas visibles",
-        },
-    )
-    st.plotly_chart(fig_line, use_container_width=True)
+    if len(df_filt) < 2:
+      st.info(
+          "Selecciona al menos 2 horas o días en los filtros para visualizar la"
+          " línea de tendencia."
+      )
+    else:
+      df_plot = df_filt.copy()
+      df_plot["fecha_hora"] = pd.to_datetime(
+          df_plot["dia"].astype(str)
+          + " "
+          + df_plot["hora"].astype(str).str.zfill(2)
+          + ":00:00"
+      )
+      df_plot = df_plot.sort_values("fecha_hora")
+      fig_line = px.line(
+          df_plot,
+          x="fecha_hora",
+          y="prom_tiendas",
+          title="Tiendas visibles promedio por día y hora",
+          labels={
+              "fecha_hora": "Fecha y hora",
+              "prom_tiendas": "Promedio tiendas visibles",
+          },
+      )
+      st.plotly_chart(fig_line, use_container_width=True)
+  else:
+    st.warning("No hay datos para los filtros seleccionados.")
 
 with g2:
   res_hora_ctx = contexto.get("resumen_por_hora", [])
@@ -137,19 +154,136 @@ with g2:
     )
     st.plotly_chart(fig_bar, use_container_width=True)
 
+# 2. NUEVO: RANKING DE DÍAS (Comparativo diario + alertas)
+st.divider()
+st.subheader("Ranking de días (Estabilidad y Alertas)")
+if {"dia", "prom_tiendas"}.issubset(df_hora.columns):
+  agg_dict = {
+      "prom_diario": ("prom_tiendas", "mean"),
+      "min_diario": ("prom_tiendas", "min"),
+      "max_diario": ("prom_tiendas", "max"),
+  }
+  if "z_hora" in df_hora.columns:
+    agg_dict["horas_en_alerta"] = ("z_hora", lambda s: int((s < -1.5).sum()))
+
+  ranking_dias = (
+      df_hora.groupby("dia", as_index=False)
+      .agg(**agg_dict)
+      .sort_values(
+          by=["horas_en_alerta", "prom_diario"]
+          if "horas_en_alerta" in agg_dict
+          else ["prom_diario"],
+          ascending=[False, True] if "horas_en_alerta" in agg_dict else [True],
+      )
+  )
+  ranking_dias["prom_diario"] = ranking_dias["prom_diario"].round(0)
+  ranking_dias["min_diario"] = ranking_dias["min_diario"].round(0)
+  ranking_dias["max_diario"] = ranking_dias["max_diario"].round(0)
+
+  r1, r2 = st.columns([1.2, 1])
+  with r1:
+    fig_rank = px.bar(
+        ranking_dias.sort_values("prom_diario"),
+        x="prom_diario",
+        y=ranking_dias.sort_values("prom_diario")["dia"].astype(str),
+        orientation="h",
+        color="horas_en_alerta"
+        if "horas_en_alerta" in ranking_dias.columns
+        else None,
+        color_continuous_scale="Reds",
+        title="Promedio de tiendas visibles por día (color = horas en alerta)",
+        labels={
+            "prom_diario": "Promedio diario",
+            "y": "Día",
+            "horas_en_alerta": "Alertas",
+        },
+    )
+    st.plotly_chart(fig_rank, use_container_width=True)
+  with r2:
+    st.dataframe(ranking_dias, use_container_width=True, height=300)
+
 st.subheader("Detalle de franjas y desvíos")
 st.dataframe(df_filt, use_container_width=True, height=240)
 
+# 3. CHATBOT MEJORADO (Responde por días y horas específicas)
 st.divider()
 st.subheader("Asistente Semántico sobre Disponibilidad")
 
 
-def respuesta_local_json(pregunta: str, ctx: dict) -> str:
+def respuesta_local_json(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
   q = pregunta.lower()
   g = ctx.get("resumen_global", [{}])[0]
   por_h = ctx.get("resumen_por_hora", [])
   caidas = ctx.get("top_caidas_vs_hora", [])
 
+  # Detectar si pregunta por una fecha específica (YYYY-MM-DD)
+  match_fecha = re.search(r"(202\d-\d{2}-\d{2})", q)
+  # Detectar si pregunta por una hora específica (ej: "15:00", "a las 15", "hora 17")
+  match_hora = re.search(r"(?:a las|hora|las)\s*(\d{1,2})\b|(\d{1,2}):00", q)
+  hora_buscada = None
+  if match_hora:
+    h_str = match_hora.group(1) or match_hora.group(2)
+    h_val = int(h_str)
+    if 0 <= h_val <= 23:
+      hora_buscada = h_val
+
+  if match_fecha and hora_buscada is not None and not df_h.empty:
+    fecha_str = match_fecha.group(1)
+    sub = df_h[
+        (df_h["dia"].astype(str) == fecha_str) & (df_h["hora"] == hora_buscada)
+    ]
+    if not sub.empty:
+      fila = sub.iloc[0]
+      z_txt = (
+          f" (`z_hora = {fila['z_hora']:.2f}`)"
+          if "z_hora" in sub.columns
+          else ""
+      )
+      return (
+          f"El **{fecha_str} a las {hora_buscada:02d}:00**, el promedio de"
+          f" tiendas visibles fue de **~{fila['prom_tiendas']:,.0f}**{z_txt}."
+      )
+    return (
+        f"No encontré registros para el **{fecha_str} a las"
+        f" {hora_buscada:02d}:00** en el resumen."
+    )
+
+  if match_fecha and not df_h.empty:
+    fecha_str = match_fecha.group(1)
+    sub = df_h[df_h["dia"].astype(str) == fecha_str]
+    if not sub.empty:
+      prom_d = sub["prom_tiendas"].mean()
+      min_d = sub["prom_tiendas"].min()
+      max_d = sub["prom_tiendas"].max()
+      alertas_d = (
+          int((sub["z_hora"] < -1.5).sum()) if "z_hora" in sub.columns else 0
+      )
+      return (
+          f"Resumen del **{fecha_str}**: promedio de **~{prom_d:,.0f}** tiendas"
+          f" (mín: {min_d:,.0f} | máx: {max_d:,.0f}) y **{alertas_d} hora(s) en"
+          " alerta** (`z_hora < -1.5`)."
+      )
+    return f"No encontré datos para la fecha **{fecha_str}**."
+
+  if (
+      hora_buscada is not None
+      and "pico" not in q
+      and "más" not in q
+      and "mas" not in q
+      and not df_h.empty
+  ):
+    sub = df_h[df_h["hora"] == hora_buscada]
+    if not sub.empty:
+      prom_h = sub["prom_tiendas"].mean()
+      min_row = sub.loc[sub["prom_tiendas"].idxmin()]
+      return (
+          f"A las **{hora_buscada:02d}:00**, el promedio histórico es de"
+          f" **~{prom_h:,.0f}** tiendas visibles. El valor más bajo en esa hora"
+          f" ocurrió el **{min_row['dia']}** ({min_row['prom_tiendas']:,.0f}"
+          " tiendas)."
+      )
+
+  # Caso D: Hora pico
   if por_h and (
       "pico" in q
       or "máx" in q
@@ -158,7 +292,7 @@ def respuesta_local_json(pregunta: str, ctx: dict) -> str:
   ):
     mejor = max(por_h, key=lambda x: x.get("prom_tiendas", 0))
     return (
-        f"La hora con mayor promedio de tiendas visibles es las"
+        "La hora con mayor promedio de tiendas visibles es las"
         f" **{mejor.get('hora')}:00**, con **~{mejor.get('prom_tiendas', 0):,.0f}**"
         " tiendas."
     )
@@ -184,20 +318,23 @@ def respuesta_local_json(pregunta: str, ctx: dict) -> str:
         f" {peor.get('z_hora')}`). Principales caídas registradas:\n{resumen_top}"
     )
 
+  # Caso F: Resumen general por defecto
   return (
       f"El dataset consolida **{int(g.get('n_obs', 0)):,}** observaciones en"
       f" **{int(g.get('n_timestamps_unicos', 0)):,}** timestamps únicos,"
       f" con media de **~{float(g.get('media', 0)):,.0f}**, mediana de"
       f" **~{float(g.get('mediana', 0)):,.0f}**, mínimo de"
       f" **{float(g.get('minimo', 0)):,.0f}** y máximo de"
-      f" **~{float(g.get('maximo', 0)):,.0f}**."
+      f" **~{float(g.get('maximo', 0)):,.0f}**.\n\n*Puedes preguntarme por una"
+      " fecha (ej. `2026-02-10`), una hora (ej. `a las 15:00`) o por las caídas"
+      " más fuertes.*"
   )
 
 
-def consultar_chatbot(pregunta: str, ctx: dict) -> str:
+def consultar_chatbot(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
   api_key = os.environ.get("OPENAI_API_KEY", "").strip()
   if not api_key:
-    return respuesta_local_json(pregunta, ctx)
+    return respuesta_local_json(pregunta, ctx, df_h)
 
   system_msg = (
       "Eres un asistente analítico sobre disponibilidad de tiendas en Rappi"
@@ -227,15 +364,16 @@ def consultar_chatbot(pregunta: str, ctx: dict) -> str:
       data = json.loads(resp.read().decode("utf-8"))
       return data["choices"][0]["message"]["content"]
   except Exception:
-    return respuesta_local_json(pregunta, ctx)
+    return respuesta_local_json(pregunta, ctx, df_h)
 
 
 if "mensajes" not in st.session_state:
   st.session_state.mensajes = [{
       "role": "assistant",
       "content": (
-          "Hola, pregúntame por el comportamiento horario, el promedio o las"
-          " caídas detectadas en la disponibilidad de tiendas."
+          "Hola, pregúntame por el comportamiento horario, el promedio, las"
+          " caídas detectadas, o por un **día/hora específico** (ej.: *¿Cómo"
+          " estuvo el 2026-02-10 a las 15:00?*)."
       ),
   }]
 
@@ -244,15 +382,14 @@ for m in st.session_state.mensajes:
     st.markdown(m["content"])
 
 prompt_usuario = st.chat_input(
-    "Ej.: ¿Cuál es la hora pico o cuál fue la caída más fuerte?"
+    "Ej.: ¿Cómo estuvo el 2026-02-10? o ¿Qué pasa a las 15:00?"
 )
 if prompt_usuario:
   st.session_state.mensajes.append({"role": "user", "content": prompt_usuario})
   with st.chat_message("user"):
     st.markdown(prompt_usuario)
 
-  respuesta = consultar_chatbot(prompt_usuario, contexto)
+  respuesta = consultar_chatbot(prompt_usuario, contexto, df_hora)
   st.session_state.mensajes.append({"role": "assistant", "content": respuesta})
   with st.chat_message("assistant"):
     st.markdown(respuesta)
-    
