@@ -1,0 +1,264 @@
+{
+  "resumen_global": [
+    {
+      "n_obs": 69128,
+      "n_timestamps_unicos": 67141,
+      "media": 3205055.6217,
+      "mediana": 3542130.5,
+      "desv_est": 1923981.8795,
+      "iqr": 3301520,
+      "minimo": 0,
+      "q25": 1595647,
+      "q75": 4897167,
+      "maximo": 6198472
+    }
+  ],
+  "resumen_por_hora": [
+    {
+      "hora": 0,
+      "prom_tiendas": 627110.9105,
+      "min_tiendas": 0,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 6,
+      "prom_tiendas": 13144.8849,
+      "min_tiendas": 0,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 7,
+      "prom_tiendas": 37782.9381,
+      "min_tiendas": 13765,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 8,
+      "prom_tiendas": 369870.2546,
+      "min_tiendas": 39745,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 9,
+      "prom_tiendas": 1234200.0909,
+      "min_tiendas": 396432,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 10,
+      "prom_tiendas": 2154552.5255,
+      "min_tiendas": 1229277,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 11,
+      "prom_tiendas": 2883076.863,
+      "min_tiendas": 1941205,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 12,
+      "prom_tiendas": 3726334.677,
+      "min_tiendas": 2472258,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 13,
+      "prom_tiendas": 4510919.3192,
+      "min_tiendas": 3168410,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 14,
+      "prom_tiendas": 5158785.444,
+      "min_tiendas": 3816338,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 15,
+      "prom_tiendas": 5200204.8824,
+      "min_tiendas": 1633913,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 16,
+      "prom_tiendas": 5146276.5475,
+      "min_tiendas": 1600223,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 17,
+      "prom_tiendas": 5247761.5481,
+      "min_tiendas": 3955820,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 18,
+      "prom_tiendas": 4983298.2978,
+      "min_tiendas": 2277694,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 19,
+      "prom_tiendas": 4911487.0805,
+      "min_tiendas": 3610433,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 20,
+      "prom_tiendas": 4482130.5768,
+      "min_tiendas": 3299959,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 21,
+      "prom_tiendas": 3757024.1771,
+      "min_tiendas": 2729131,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 22,
+      "prom_tiendas": 2849570.3037,
+      "min_tiendas": 1880015,
+      "n_anomalias": 0
+    },
+    {
+      "hora": 23,
+      "prom_tiendas": 1626321.4691,
+      "min_tiendas": 843143,
+      "n_anomalias": 0
+    }
+  ],
+  "top_caidas_vs_hora": [
+    {
+      "dia": "2026-02-10",
+      "hora": 15,
+      "n_obs": 363,
+      "prom_tiendas": 3682997.3196,
+      "med_tiendas": 2536022,
+      "min_tiendas": 1633913,
+      "max_tiendas": 5767000,
+      "base_hora_prom": 5238173.4229,
+      "sd_hora_prom": 733280.421,
+      "z_hora": -2.1208,
+      "alerta_baja": true
+    },
+    {
+      "dia": "2026-02-10",
+      "hora": 16,
+      "n_obs": 363,
+      "prom_tiendas": 3346514.1074,
+      "med_tiendas": 2418871,
+      "min_tiendas": 1600223,
+      "max_tiendas": 5733977,
+      "base_hora_prom": 5147260.2329,
+      "sd_hora_prom": 902732.1056,
+      "z_hora": -1.9948,
+      "alerta_baja": false
+    },
+    {
+      "dia": "2026-02-02",
+      "hora": 14,
+      "n_obs": 363,
+      "prom_tiendas": 4273267.2369,
+      "med_tiendas": 4313008,
+      "min_tiendas": 3816338,
+      "max_tiendas": 4409752,
+      "base_hora_prom": 5158263.1246,
+      "sd_hora_prom": 449065.6681,
+      "z_hora": -1.9707,
+      "alerta_baja": false
+    },
+    {
+      "dia": "2026-02-02",
+      "hora": 13,
+      "n_obs": 363,
+      "prom_tiendas": 3699618.2039,
+      "med_tiendas": 3738905,
+      "min_tiendas": 3168410,
+      "max_tiendas": 3843871,
+      "base_hora_prom": 4510272.2313,
+      "sd_hora_prom": 427456.3068,
+      "z_hora": -1.8965,
+      "alerta_baja": false
+    },
+    {
+      "dia": "2026-02-03",
+      "hora": 21,
+      "n_obs": 363,
+      "prom_tiendas": 2971841.1157,
+      "med_tiendas": 3037287,
+      "min_tiendas": 2729131,
+      "max_tiendas": 3332224,
+      "base_hora_prom": 3756825.8085,
+      "sd_hora_prom": 415255.2601,
+      "z_hora": -1.8904,
+      "alerta_baja": false
+    },
+    {
+      "dia": "2026-02-02",
+      "hora": 17,
+      "n_obs": 363,
+      "prom_tiendas": 4025643.2479,
+      "med_tiendas": 4018205,
+      "min_tiendas": 3955820,
+      "max_tiendas": 4114478,
+      "base_hora_prom": 5247389.1361,
+      "sd_hora_prom": 663665.9668,
+      "z_hora": -1.8409,
+      "alerta_baja": false
+    },
+    {
+      "dia": "2026-02-03",
+      "hora": 20,
+      "n_obs": 363,
+      "prom_tiendas": 3473353.1846,
+      "med_tiendas": 3461670,
+      "min_tiendas": 3299959,
+      "max_tiendas": 3810974,
+      "base_hora_prom": 4481737.6564,
+      "sd_hora_prom": 557916.484,
+      "z_hora": -1.8074,
+      "alerta_baja": false
+    },
+    {
+      "dia": "2026-02-02",
+      "hora": 12,
+      "n_obs": 363,
+      "prom_tiendas": 3021713.0275,
+      "med_tiendas": 3007259,
+      "min_tiendas": 2472258,
+      "max_tiendas": 3191782,
+      "base_hora_prom": 3725771.6145,
+      "sd_hora_prom": 398583.986,
+      "z_hora": -1.7664,
+      "alerta_baja": false
+    },
+    {
+      "dia": "2026-02-08",
+      "hora": 8,
+      "n_obs": 363,
+      "prom_tiendas": 307543.2369,
+      "med_tiendas": 280282,
+      "min_tiendas": 42510,
+      "max_tiendas": 396331,
+      "base_hora_prom": 371999.9663,
+      "sd_hora_prom": 36708.7498,
+      "z_hora": -1.7559,
+      "alerta_baja": false
+    },
+    {
+      "dia": "2026-02-01",
+      "hora": 7,
+      "n_obs": 363,
+      "prom_tiendas": 33518.9036,
+      "med_tiendas": 31554,
+      "min_tiendas": 18751,
+      "max_tiendas": 39771,
+      "base_hora_prom": 37819.7489,
+      "sd_hora_prom": 2457.284,
+      "z_hora": -1.7502,
+      "alerta_baja": false
+    }
+  ]
+}
