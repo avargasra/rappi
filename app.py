@@ -200,7 +200,23 @@ if {"dia", "prom_tiendas"}.issubset(df_hora.columns):
     st.plotly_chart(fig_rank, use_container_width=True)
   with r2:
     st.dataframe(ranking_dias, use_container_width=True, height=300)
-
+st.divider()
+st.subheader("Mapa de calor: Día vs. Hora")
+if {"dia", "hora", "prom_tiendas"}.issubset(df_hora.columns):
+  pivot_heat = df_hora.pivot_table(
+      index="dia",
+      columns="hora",
+      values="prom_tiendas",
+      aggfunc="mean",
+  ).sort_index()
+  fig_heat = px.imshow(
+      pivot_heat,
+      aspect="auto",
+      color_continuous_scale="Blues",
+      title="Promedio de tiendas visibles por día y hora",
+      labels={"x": "Hora del día", "y": "Día", "color": "Promedio tiendas"},
+  )
+  st.plotly_chart(fig_heat, use_container_width=True)
 st.subheader("Detalle de franjas y desvíos")
 st.dataframe(df_filt, use_container_width=True, height=240)
 
