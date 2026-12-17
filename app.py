@@ -212,7 +212,7 @@ if {"dia", "hora", "prom_tiendas"}.issubset(df_hora.columns):
   fig_heat = px.imshow(
       pivot_heat,
       aspect="auto",
-      color_continuous_scale="Blues",
+      color_continuous_scale="Oranges",
       title="Promedio de tiendas visibles por día y hora",
       labels={"x": "Hora del día", "y": "Día", "color": "Promedio tiendas"},
   )
