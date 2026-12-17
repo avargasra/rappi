@@ -47,7 +47,6 @@ st.caption(
     " diario y asistente semántico"
 )
 
-
 col_f1, col_f2, col_f3 = st.columns(3)
 dias_disp = sorted(df_hora["dia"].unique()) if "dia" in df_hora.columns else []
 with col_f1:
@@ -154,7 +153,7 @@ with g2:
     )
     st.plotly_chart(fig_bar, use_container_width=True)
 
-# 2. NUEVO: RANKING DE DÍAS (Comparativo diario + alertas)
+# 2. RANKING DE DÍAS (Comparativo diario + alertas)
 st.divider()
 st.subheader("Ranking de días (Estabilidad y Alertas)")
 if {"dia", "prom_tiendas"}.issubset(df_hora.columns):
@@ -205,9 +204,115 @@ if {"dia", "prom_tiendas"}.issubset(df_hora.columns):
 st.subheader("Detalle de franjas y desvíos")
 st.dataframe(df_filt, use_container_width=True, height=240)
 
-# 3. CHATBOT MEJORADO (Responde por días y horas específicas)
+# 3. CHATBOT CON FUNCTION CALLING + RESPALDO LOCAL
 st.divider()
 st.subheader("Asistente Semántico sobre Disponibilidad")
+
+
+def _normalizar_fecha(fecha_str):
+  return pd.to_datetime(str(fecha_str)).strftime("%Y-%m-%d")
+
+
+def tool_resumen_dia(df, fecha):
+  fecha_norm = _normalizar_fecha(fecha)
+  sub = df[df["dia"].astype(str) == fecha_norm]
+  if sub.empty:
+    return {"error": f"Sin datos para {fecha_norm}"}
+  return {
+      "fecha": fecha_norm,
+      "promedio": round(float(sub["prom_tiendas"].mean())),
+      "minimo": round(float(sub["prom_tiendas"].min())),
+      "maximo": round(float(sub["prom_tiendas"].max())),
+      "horas_en_alerta": int((sub["z_hora"] < -1.5).sum()),
+  }
+
+
+def tool_valor_dia_hora(df, fecha, hora):
+  fecha_norm = _normalizar_fecha(fecha)
+  hora_int = int(hora)
+  sub = df[(df["dia"].astype(str) == fecha_norm) & (df["hora"] == hora_int)]
+  if sub.empty:
+    return {"error": f"Sin datos para {fecha_norm} a las {hora_int}:00"}
+  f = sub.iloc[0]
+  return {
+      "fecha": fecha_norm,
+      "hora": hora_int,
+      "prom_tiendas": round(float(f["prom_tiendas"])),
+      "base_hora_prom": round(float(f["base_hora_prom"])),
+      "z_hora": round(float(f["z_hora"]), 2),
+      "n_obs": int(f["n_obs"]),
+  }
+
+
+def tool_top_caidas(df, n=5):
+  n_int = max(1, min(int(n), 20))
+  sub = df.nsmallest(n_int, "z_hora")[
+      ["dia", "hora", "prom_tiendas", "base_hora_prom", "z_hora"]
+  ].copy()
+  sub["dia"] = sub["dia"].astype(str)
+  return json.loads(sub.round(2).to_json(orient="records"))
+
+
+FUNCIONES = {
+    "resumen_dia": tool_resumen_dia,
+    "valor_dia_hora": tool_valor_dia_hora,
+    "top_caidas": tool_top_caidas,
+}
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "resumen_dia",
+            "description": (
+                "Promedio, mínimo, máximo y horas en alerta de un día."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "fecha": {"type": "string", "description": "YYYY-MM-DD"}
+                },
+                "required": ["fecha"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "valor_dia_hora",
+            "description": (
+                "Tiendas visibles en un día y hora específicos, con su z_hora."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "fecha": {"type": "string", "description": "YYYY-MM-DD"},
+                    "hora": {"type": "integer", "description": "0 a 23"},
+                },
+                "required": ["fecha", "hora"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "top_caidas",
+            "description": (
+                "Las n mayores caídas frente a la hora habitual (z_hora más"
+                " bajo)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "n": {
+                        "type": "integer",
+                        "description": "Cantidad, por defecto 5",
+                    }
+                },
+            },
+        },
+    },
+]
 
 
 def respuesta_local_json(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
@@ -216,9 +321,7 @@ def respuesta_local_json(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
   por_h = ctx.get("resumen_por_hora", [])
   caidas = ctx.get("top_caidas_vs_hora", [])
 
-  # Detectar si pregunta por una fecha específica (YYYY-MM-DD)
-  match_fecha = re.search(r"(202\d-\d{2}-\d{2})", q)
-  # Detectar si pregunta por una hora específica (ej: "15:00", "a las 15", "hora 17")
+  match_fecha = re.search(r"(202\d-\d{1,2}-\d{1,2})", q)
   match_hora = re.search(r"(?:a las|hora|las)\s*(\d{1,2})\b|(\d{1,2}):00", q)
   hora_buscada = None
   if match_hora:
@@ -228,7 +331,7 @@ def respuesta_local_json(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
       hora_buscada = h_val
 
   if match_fecha and hora_buscada is not None and not df_h.empty:
-    fecha_str = match_fecha.group(1)
+    fecha_str = _normalizar_fecha(match_fecha.group(1))
     sub = df_h[
         (df_h["dia"].astype(str) == fecha_str) & (df_h["hora"] == hora_buscada)
     ]
@@ -249,7 +352,7 @@ def respuesta_local_json(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
     )
 
   if match_fecha and not df_h.empty:
-    fecha_str = match_fecha.group(1)
+    fecha_str = _normalizar_fecha(match_fecha.group(1))
     sub = df_h[df_h["dia"].astype(str) == fecha_str]
     if not sub.empty:
       prom_d = sub["prom_tiendas"].mean()
@@ -283,7 +386,6 @@ def respuesta_local_json(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
           " tiendas)."
       )
 
-  # Caso D: Hora pico
   if por_h and (
       "pico" in q
       or "máx" in q
@@ -318,7 +420,6 @@ def respuesta_local_json(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
         f" {peor.get('z_hora')}`). Principales caídas registradas:\n{resumen_top}"
     )
 
-  # Caso F: Resumen general por defecto
   return (
       f"El dataset consolida **{int(g.get('n_obs', 0)):,}** observaciones en"
       f" **{int(g.get('n_timestamps_unicos', 0)):,}** timestamps únicos,"
@@ -331,40 +432,73 @@ def respuesta_local_json(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
   )
 
 
-def consultar_chatbot(pregunta: str, ctx: dict, df_h: pd.DataFrame) -> str:
+def _llamar_openai(api_key, messages):
+  payload = {
+      "model": "gpt-4o-mini",
+      "messages": messages,
+      "tools": TOOLS,
+      "temperature": 0.2,
+  }
+  req = urllib.request.Request(
+      "https://api.openai.com/v1/chat/completions",
+      data=json.dumps(payload).encode("utf-8"),
+      headers={
+          "Content-Type": "application/json",
+          "Authorization": f"Bearer {api_key}",
+      },
+      method="POST",
+  )
+  with urllib.request.urlopen(req, timeout=30) as resp:
+    return json.loads(resp.read().decode("utf-8"))
+
+
+def consultar_chatbot(ctx, df_h, mensajes):
+  """Devuelve (respuesta, modo). `mensajes` ya incluye la última pregunta."""
+  pregunta = mensajes[-1]["content"]
   api_key = os.environ.get("OPENAI_API_KEY", "").strip()
   if not api_key:
-    return respuesta_local_json(pregunta, ctx, df_h)
+    return (
+        respuesta_local_json(pregunta, ctx, df_h),
+        "reglas locales (sin API key)",
+    )
 
   system_msg = (
       "Eres un asistente analítico sobre disponibilidad de tiendas en Rappi"
-      " (synthetic_monitoring_visible_stores). Responde en español, claro y"
-      " solo con base en este JSON. Si un dato no está en el JSON, indícalo"
-      f" sin inventar.\nJSON:\n{json.dumps(ctx, ensure_ascii=False)}"
+      " (synthetic_monitoring_visible_stores). Responde en español, breve y"
+      " claro. Para datos de un día, una hora o las caídas, usa SIEMPRE las"
+      " funciones; nunca inventes cifras. Si una función devuelve error, dilo."
+      " Resumen global del dataset:\n"
+      f"{json.dumps(ctx.get('resumen_global', []), ensure_ascii=False)}"
   )
-  payload = {
-      "model": "gpt-4o-mini",
-      "messages": [
-          {"role": "system", "content": system_msg},
-          {"role": "user", "content": pregunta},
-      ],
-      "temperature": 0.2,
-  }
+  historial = [
+      {"role": m["role"], "content": m["content"]} for m in mensajes[-7:]
+  ]
+  messages = [{"role": "system", "content": system_msg}] + historial
+
   try:
-    req = urllib.request.Request(
-        "https://api.openai.com/v1/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-      data = json.loads(resp.read().decode("utf-8"))
-      return data["choices"][0]["message"]["content"]
+    for _ in range(4):
+      data = _llamar_openai(api_key, messages)
+      msg = data["choices"][0]["message"]
+      if not msg.get("tool_calls"):
+        return msg["content"], "OpenAI gpt-4o-mini + funciones"
+      messages.append(msg)
+      for tc in msg["tool_calls"]:
+        args = json.loads(tc["function"]["arguments"] or "{}")
+        try:
+          result = FUNCIONES[tc["function"]["name"]](df_h, **args)
+        except Exception as e:
+          result = {"error": str(e)}
+        messages.append({
+            "role": "tool",
+            "tool_call_id": tc["id"],
+            "content": json.dumps(result, ensure_ascii=False),
+        })
   except Exception:
-    return respuesta_local_json(pregunta, ctx, df_h)
+    pass
+  return (
+      respuesta_local_json(pregunta, ctx, df_h),
+      "reglas locales (falló OpenAI)",
+  )
 
 
 if "mensajes" not in st.session_state:
@@ -376,6 +510,8 @@ if "mensajes" not in st.session_state:
           " estuvo el 2026-02-10 a las 15:00?*)."
       ),
   }]
+if "modo_chat" not in st.session_state:
+  st.session_state.modo_chat = None
 
 for m in st.session_state.mensajes:
   with st.chat_message(m["role"]):
@@ -389,7 +525,11 @@ if prompt_usuario:
   with st.chat_message("user"):
     st.markdown(prompt_usuario)
 
-  respuesta = consultar_chatbot(prompt_usuario, contexto, df_hora)
+  respuesta, modo = consultar_chatbot(contexto, df_hora, st.session_state.mensajes)
+  st.session_state.modo_chat = modo
   st.session_state.mensajes.append({"role": "assistant", "content": respuesta})
   with st.chat_message("assistant"):
     st.markdown(respuesta)
+
+if st.session_state.modo_chat:
+  st.caption(f"Modo de respuesta: {st.session_state.modo_chat}")
